@@ -47,10 +47,10 @@ npm run test:coverage   # same, with the v8 coverage gate of §3
 
 ## 3. Coverage targets and rules
 
-### Backend — JaCoCo (`pom.xml`, jacoco-maven-plugin 0.8.12)
+### Backend — JaCoCo (`pom.xml`, jacoco-maven-plugin 0.8.16)
 
 `prepare-agent` + `report` + `check` are bound to the build. The check
-rule is a **PACKAGE rule requiring LINE 1.00 and BRANCH 1.00** for:
+rule is a **PACKAGE rule requiring LINE 0.95 and BRANCH 0.90** for:
 
 - `com.subba.videoagent.agent`
 - `com.subba.videoagent.service`

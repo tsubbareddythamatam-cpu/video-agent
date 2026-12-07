@@ -64,8 +64,8 @@ public final class ChatClientMocks {
         when(spec.system(systemCaptor.capture())).thenReturn(spec);
         when(spec.user(userCaptor.capture())).thenReturn(spec);
         when(spec.user(anyConsumer())).thenAnswer(invocation -> {
-            Consumer<ChatClient.UserSpec> consumer = invocation.getArgument(0);
-            ChatClient.UserSpec userSpec = mock(ChatClient.UserSpec.class);
+            Consumer<ChatClient.PromptUserSpec> consumer = invocation.getArgument(0);
+            ChatClient.PromptUserSpec userSpec = mock(ChatClient.PromptUserSpec.class);
             when(userSpec.text(anyString())).thenReturn(userSpec);
             when(userSpec.media(any(Media[].class))).thenReturn(userSpec);
             consumer.accept(userSpec);
@@ -78,7 +78,7 @@ public final class ChatClientMocks {
     }
 
     @SuppressWarnings("unchecked")
-    private static Consumer<ChatClient.UserSpec> anyConsumer() {
+    private static Consumer<ChatClient.PromptUserSpec> anyConsumer() {
         return any(Consumer.class);
     }
 }

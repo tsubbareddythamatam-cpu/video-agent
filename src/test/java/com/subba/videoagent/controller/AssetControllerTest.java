@@ -8,6 +8,7 @@ import com.subba.videoagent.support.TestExceptionAdvice;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.http.converter.ByteArrayHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,7 +36,9 @@ class AssetControllerTest {
         mvc = MockMvcBuilders
                 .standaloneSetup(new AssetController(service))
                 .setControllerAdvice(new TestExceptionAdvice())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+                .setMessageConverters(
+                        new ByteArrayHttpMessageConverter(),
+                        new MappingJackson2HttpMessageConverter(mapper))
                 .build();
     }
 

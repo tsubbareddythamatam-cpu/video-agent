@@ -6,7 +6,7 @@ import org.springframework.ai.anthropic.api.AnthropicApi;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.api.OllamaApi;
-import org.springframework.ai.ollama.api.OllamaOptions;
+import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
@@ -106,7 +106,7 @@ public class ProviderConfig {
         OllamaApi api = OllamaApi.builder().baseUrl(baseUrl).build();
         OllamaChatModel chatModel = OllamaChatModel.builder()
                 .ollamaApi(api)
-                .defaultOptions(OllamaOptions.builder().model(model).temperature(0.7).build())
+                .defaultOptions(OllamaChatOptions.builder().model(model).temperature(0.7).build())
                 .build();
         return new ChatClientProviderAdapter("ollama", ChatClient.create(chatModel), model);
     }

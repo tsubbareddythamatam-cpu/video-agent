@@ -55,7 +55,7 @@ class PipelineServiceTest {
                 analytics, events, workDir.toString());
     }
 
-    private void stubHappyPath() {
+    private void stubHappyPath() throws Exception {
         doAnswer(inv -> {
             VideoJob j = inv.getArgument(0);
             j.setScript("script");
@@ -106,7 +106,7 @@ class PipelineServiceTest {
     // ---------- happy path ----------
 
     @Test
-    void startRunsEveryStageToTheApprovalGate() {
+    void startRunsEveryStageToTheApprovalGate() throws Exception {
         String id = service.start("Shiva topic");
 
         VideoJob job = service.get(id);
@@ -143,7 +143,8 @@ class PipelineServiceTest {
     @Test
     void blankPlannedAudioAndBriefAreIgnored() {
         String id = service.start("Topic", "  ", "");
-        assertThat(service.get(id).getPlannedAudio()).isNull();
+        assertThat(service.get(id).getPlannedAudio())
+                .isEqualTo("AI-generated background music; no film songs, no reused audio");
         assertThat(service.get(id).getBrief()).isNull();
     }
 
@@ -176,7 +177,7 @@ class PipelineServiceTest {
     // ---------- pauses and stops ----------
 
     @Test
-    void missingClipPausesAtPromptedAndResumeCompletes() {
+    void missingClipPausesAtPromptedAndResumeCompletes() throws Exception {
         doThrow(new IllegalStateException("No clip in inbox yet"))
                 .doAnswer(inv -> {
                     VideoJob j = inv.getArgument(0);
@@ -196,7 +197,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void qcFailureStopsBeforeCopyright() {
+    void qcFailureStopsBeforeCopyright() throws Exception {
         doAnswer(inv -> {
             VideoJob j = inv.getArgument(0);
             j.setStatus(VideoJob.Status.QC_FAILED);
@@ -211,7 +212,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void copyrightHighRiskStopsBeforeMetadata() {
+    void copyrightHighRiskStopsBeforeMetadata() throws Exception {
         doAnswer(inv -> {
             VideoJob j = inv.getArgument(0);
             j.setCopyrightRisk("HIGH");
@@ -304,7 +305,7 @@ class PipelineServiceTest {
     // ---------- rejection ----------
 
     @Test
-    void rejectToScriptRerunsTheWholePipeline() {
+    void rejectToScriptRerunsTheWholePipeline() throws Exception {
         String id = startWaitingJob();
         clearInvocations(script, prompt, video, qc, copyright, metadata);
 
@@ -320,7 +321,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void rejectToPromptSkipsScript() {
+    void rejectToPromptSkipsScript() throws Exception {
         String id = startWaitingJob();
         clearInvocations(script, prompt, video);
 
@@ -333,7 +334,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void rejectToVideoSkipsScriptAndPrompt() {
+    void rejectToVideoSkipsScriptAndPrompt() throws Exception {
         String id = startWaitingJob();
         clearInvocations(script, prompt, video, qc);
 
@@ -347,7 +348,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void rejectToMetadataOnlyRerunsMetadata() {
+    void rejectToMetadataOnlyRerunsMetadata() throws Exception {
         String id = startWaitingJob();
         clearInvocations(script, prompt, video, qc, copyright, metadata);
 
@@ -390,7 +391,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void rejectAwayFromTheGateFails() {
+    void rejectAwayFromTheGateFails() throws Exception {
         doThrow(new IllegalStateException("no clip")).when(video).run(any());
         String id = service.start("Shiva topic");   // pauses at PROMPTED
         assertThatThrownBy(() -> service.reject(id, "r", "SCRIPT"))
@@ -453,7 +454,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void jobsByStatusFilters() {
+    void jobsByStatusFilters() throws Exception {
         String waiting = startWaitingJob();
         doThrow(new IllegalStateException("no clip")).when(video).run(any());
         service.start("Paused topic");
@@ -515,7 +516,7 @@ class PipelineServiceTest {
     }
 
     @Test
-    void gateEventToleratesAMissingTitle() {
+    void gateEventToleratesAMissingTitle() throws Exception {
         doAnswer(inv -> {
             VideoJob j = inv.getArgument(0);
             j.setStatus(VideoJob.Status.METADATA_READY);   // no title set

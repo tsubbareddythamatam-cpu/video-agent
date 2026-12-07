@@ -8,6 +8,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class ProviderManagerServiceTest {
@@ -19,7 +20,7 @@ class ProviderManagerServiceTest {
         when(a.name()).thenReturn(name);
         when(a.available()).thenReturn(available);
         if (reply != null) {
-            when(a.chat(anyString(), anyString())).thenReturn(reply);
+            when(a.chat(any(), anyString())).thenReturn(reply);
         }
         return a;
     }

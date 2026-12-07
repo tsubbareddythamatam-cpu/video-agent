@@ -87,7 +87,7 @@ class PostingAgentTest {
         RestClient.ResponseSpec response = mock(RestClient.ResponseSpec.class);
         when(restClient.post()).thenReturn(uriSpec);
         when(uriSpec.uri(anyString(), anyString())).thenReturn(bodySpec);
-        when(bodySpec.body(any())).thenReturn(bodySpec);
+        doReturn(bodySpec).when(bodySpec).body(any(Object.class));
         when(bodySpec.retrieve()).thenReturn(response);
         when(response.body(Map.class))
                 .thenReturn(Map.of("id", "creation-1"))
