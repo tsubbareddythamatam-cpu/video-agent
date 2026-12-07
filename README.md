@@ -136,6 +136,12 @@ mvn spring-boot:run
 
 ## Use it
 
+### Mobile app
+
+The Expo Android/iOS app lives in [`mobile/`](mobile/README.md). Run `npm install` and
+`npm start` there, then configure the backend address in the app's Settings for
+your device or emulator.
+
 ### Research first (optional, recommended)
 
 ```bash
