@@ -74,7 +74,7 @@ export default function SettingsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSave} className="space-y-5">
+            <form onSubmit={handleSave} className="space-y-5" noValidate>
               <label className="block">
                 <span className="mb-2 block text-sm font-medium text-slate-700">API base URL</span>
                 <Input

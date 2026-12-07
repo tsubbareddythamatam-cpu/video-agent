@@ -58,7 +58,7 @@ describe("Overview page", () => {
       jobs: []
     });
     renderWithQuery(<OverviewPage />);
-    expect(await screen.findByText("4")).toBeInTheDocument();
+    expect(await screen.findAllByText("4")).toHaveLength(2);
   });
 
   it("shows empty states when there are no jobs or counts", async () => {

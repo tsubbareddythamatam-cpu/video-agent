@@ -1,5 +1,17 @@
+import { cleanup } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
+
+afterEach(() => {
+  cleanup();
+});
+
+// Node 26 exposes its own experimental localStorage global. Use jsdom's
+// storage instead so browser tests and Zustand persistence share one store.
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: window.localStorage
+});
 
 // next/navigation is mocked globally: Sidebar needs usePathname and the
 // Workflows page needs useSearchParams. Both are vi.fn()s so individual
