@@ -1,0 +1,71 @@
+spring:
+  application:
+    name: video-agent
+  ai:
+    google:
+      genai:
+        # Get a FREE key: https://aistudio.google.com/apikey  -> set env var GEMINI_API_KEY
+        api-key: ${GEMINI_API_KEY:}
+        chat:
+          options:
+            model: gemini-2.5-flash
+            temperature: 0.7
+  # Kafka (Phase 2) — only used when video-agent.kafka.enabled=true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: video-agent
+      auto-offset-reset: earliest
+
+server:
+  port: 8080
+
+video-agent:
+  # Folder where generated clips are dropped / read from
+  work-dir: ${VIDEO_AGENT_WORKDIR:./work}
+  # Daily spend cap in INR. 0 = FREE-ONLY mode: Gemini free tier + Flow credits
+  # only, and any step that would cost money stops the pipeline (CostControlAgent).
+  # Every run is logged to work/cost-log.csv.
+  daily-budget-inr: ${VIDEO_AGENT_DAILY_BUDGET_INR:0}
+  # Your channel rules, enforced by the QC agent
+  qc:
+    forbidden: "nose ring (mukku pudaka) on male deities, fire in Shiva's third eye, blur, watermark other than Veo"
+  youtube:
+    # OAuth client secret file downloaded from Google Cloud Console (Desktop app type)
+    client-secrets: ${YOUTUBE_CLIENT_SECRETS:./client_secrets.json}
+    channel-name: "Aaradhya Telugu Channel"
+  instagram:
+    # Meta Graph API long-lived token for @Subbu_t_naany (see README)
+    access-token: ${INSTAGRAM_ACCESS_TOKEN:}
+    user-id: ${INSTAGRAM_USER_ID:}
+  # Phase 2 — Kafka events. false (default) = events are only logged and the
+  # app runs with no broker. true = publish to video-factory.jobs / .costs.
+  kafka:
+    enabled: ${VIDEO_AGENT_KAFKA_ENABLED:false}
+  # Phase 2 — provider failover chain (ScriptAgent + research/growth agents).
+  # A provider is ACTIVE only when its key / base URL is set; inactive ones
+  # are skipped. Gemini uses GEMINI_API_KEY (spring.ai.google.genai above).
+  providers:
+    order: ${VIDEO_AGENT_PROVIDER_ORDER:gemini,openai,claude,deepseek,ollama}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+    claude:
+      api-key: ${ANTHROPIC_API_KEY:}
+      model: ${CLAUDE_MODEL:claude-sonnet-4-5}
+    deepseek:
+      api-key: ${DEEPSEEK_API_KEY:}
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+      model: ${DEEPSEEK_MODEL:deepseek-chat}
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:}
+      model: ${OLLAMA_MODEL:llama3.1}
+  # Phase 3 — notifications. Every notification is appended to
+  # work/notifications.log; if a webhook URL is set it is also POSTed there
+  # as JSON (Telegram/WhatsApp bridge, ntfy, ...). Empty = log only.
+  notify:
+    webhook-url: ${VIDEO_AGENT_NOTIFY_WEBHOOK_URL:}
+
+logging:
+  level:
+    com.subba.videoagent: INFO
