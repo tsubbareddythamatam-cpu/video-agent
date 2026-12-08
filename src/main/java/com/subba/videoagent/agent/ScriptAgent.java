@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * AGENT 1 — SCRIPT
- * Turns a topic into a timed 10-second Short script.
+ * Turns a topic into a timed script for the requested video duration.
  * Telugu dialogue is always written in Telugu script, never transliteration.
  *
  * Talks to the model through ProviderManagerService (Phase 2 provider
@@ -21,8 +21,8 @@ public class ScriptAgent implements Agent {
     private static final String SYSTEM = """
             You are a script writer for Telugu devotional YouTube Shorts (channel: Aaradhya Telugu Channel).
             Rules:
-            - Total length 10 seconds, vertical Short.
-            - Give timed beats: [0-3s], [3-7s], [7-10s].
+            - Write for the exact requested duration.
+            - Give timed beats covering the full duration.
             - Dialogue MUST be in Telugu script (e.g. నేనే మహాదేవుడు), short and powerful, one line only.
             - Male deities NEVER wear a nose ring. Shiva's third eye = soft golden light only, never fire.
             - End with a strong divine reveal moment.
@@ -39,7 +39,8 @@ public class ScriptAgent implements Agent {
 
     @Override
     public void run(VideoJob job) {
-        String user = "Write a 10-second Short script for this topic: " + job.getTopic();
+        String user = "Write a " + job.getDurationSeconds()
+                + "-second vertical video script for this topic: " + job.getTopic();
         if (job.getBrief() != null && !job.getBrief().isBlank()) {
             user += "\n\nUse this fact-checked research brief as context "
                   + "(stay faithful to it, do not invent facts beyond it):\n" + job.getBrief();

@@ -66,9 +66,23 @@ After metadata, the job parks at `WAITING_APPROVAL`. You review it, approve
 | LearningAgent | cost log + job checkpoints + analytics → learned rules (`work/learned-rules.md`); HUMAN channel rules are never overwritten |
 
 **Platform (not agents, but part of the factory)**
-- **Provider layer** — failover chain Gemini → OpenAI → Claude → DeepSeek → Ollama.
-  Each provider is active only when its key/URL is set; the one that serves a
-  call is recorded by CostControlAgent (`work/provider-usage.csv`).
+- **Free-only provider layer** — failover chain Gemini free tier → local Ollama
+  → free-key OpenAI/Claude/DeepSeek → free media providers. The paid-key
+  environment variables are not used; configure only `*_FREE_*` credentials.
+- **Free media providers** — Muse-compatible endpoint, Hugging Face free
+  inference, Pollinations, and local ComfyUI. Configured providers are tried
+  in that order while quota is available. Generated images are composed
+  into a vertical MP4 locally with FFmpeg.
+- **Quota policy** — edit `work/free-quota.properties` to change quota limits
+  without source-code changes. Estimated usage is persisted in
+  `work/free-quota-usage.properties` and resets 24 hours after first use per
+  provider. Jobs pause at their last stage, notify through the configured
+  notification log/webhook, and automatically retry after the next reset.
+  Provider limits are local estimates, not verified account balances; free
+  tiers and reset rules vary by provider. Set only credentials that cannot
+  incur charges on your account.
+  A request is served whole by one provider; failover tries the next provider
+  for the whole request. Provider balances cannot be combined or split.
 - **Kafka events (optional)** — lifecycle + cost events to `video-factory.jobs`
   / `video-factory.costs` with an idempotent sample consumer + DLQ. Off by default.
 - **Checkpoints** — every job is written to `work/jobs/<jobId>.json` after each
@@ -79,18 +93,18 @@ After metadata, the job parks at `WAITING_APPROVAL`. You review it, approve
 | Thing | Where to get it | Cost |
 |---|---|---|
 | JDK 21 + Maven | your dev machine | free |
-| Gemini API key | https://aistudio.google.com/apikey | free tier |
+| Gemini free-tier API key | https://aistudio.google.com/apikey | free quota; account billing must be disabled to prevent charges |
 | ffmpeg | https://ffmpeg.org (must be on PATH) | free |
 | YouTube Data API v3 + OAuth client_secrets.json | Google Cloud Console | free |
 | Instagram Graph API token | Meta for Developers app for @Subbu_t_naany | free |
-| (optional) OpenAI / Anthropic / DeepSeek keys, Ollama | provider sites / local install | varies |
+| (optional) explicitly free-tier OpenAI / Anthropic / DeepSeek credentials, Ollama | provider sites / local install | varies; confirm billing is disabled |
 | (optional) Kafka broker | docker-compose (Stage 2.5 of the plan) | free |
 
 ## Setup
 
 ```bash
-# 1. Gemini key (the only key needed for the default setup)
-export GEMINI_API_KEY=<redacted>
+# 1. Gemini key from an account configured for free-tier-only use
+export GEMINI_FREE_API_KEY=<redacted>
 
 # 2. YouTube OAuth (step 4 below) — put the downloaded file here:
 #    video-agent/client_secrets.json
@@ -108,11 +122,14 @@ mvn spring-boot:run
 | Env var | Default | What it does |
 |---|---|---|
 | `VIDEO_AGENT_DAILY_BUDGET_INR` | `0` | 0 = free-only mode; >0 = daily spend cap in Rs |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | unset / `gpt-4o-mini` | activates the OpenAI provider |
-| `ANTHROPIC_API_KEY` / `CLAUDE_MODEL` | unset / `claude-sonnet-4-5` | activates the Claude provider |
-| `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` | unset | activates the DeepSeek provider |
+| `VIDEO_AGENT_CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated web app origins allowed to call the API |
+| `GEMINI_FREE_API_KEY` | unset | activates Gemini only with a free-tier-only account/key |
+| `OPENAI_FREE_API_KEY` / `OPENAI_MODEL` | unset / `gpt-4o-mini` | activates OpenAI when the credential is confirmed free |
+| `ANTHROPIC_FREE_API_KEY` / `CLAUDE_MODEL` | unset / `claude-sonnet-4-5` | activates Claude when the credential is confirmed free |
+| `DEEPSEEK_FREE_API_KEY` / `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` | unset | activates DeepSeek when the credential is confirmed free |
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | unset / `llama3.1` | activates local Ollama (e.g. `http://localhost:11434`) |
-| `VIDEO_AGENT_PROVIDER_ORDER` | `gemini,openai,claude,deepseek,ollama` | failover order |
+| `VIDEO_AGENT_PROVIDER_ORDER` | `gemini,ollama,openai,claude,deepseek` | failover order |
+| `FREE_QUOTA_RESUME_CHECK_MS` | `60000` | how often the backend checks for quota-paused jobs to resume |
 | `VIDEO_AGENT_KAFKA_ENABLED` | `false` | true = publish lifecycle/cost events to Kafka |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | broker address when Kafka is on |
 | `VIDEO_AGENT_NOTIFY_WEBHOOK_URL` | unset | POST notifications as JSON here too (Telegram/WhatsApp bridge, ntfy…) |

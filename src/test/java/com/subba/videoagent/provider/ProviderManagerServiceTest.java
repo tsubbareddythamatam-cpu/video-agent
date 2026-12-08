@@ -3,8 +3,10 @@ package com.subba.videoagent.provider;
 import com.subba.videoagent.agent.CostControlAgent;
 import com.subba.videoagent.model.VideoJob;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.util.List;
+import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,6 +16,9 @@ import static org.mockito.Mockito.*;
 class ProviderManagerServiceTest {
 
     private final CostControlAgent costControl = mock(CostControlAgent.class);
+
+    @TempDir
+    Path workDir;
 
     private static ProviderAdapter adapter(String name, boolean available, String reply) {
         ProviderAdapter a = mock(ProviderAdapter.class);
@@ -88,7 +93,7 @@ class ProviderManagerServiceTest {
 
         assertThatThrownBy(() -> m.chat("s", "u"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("GEMINI_API_KEY");
+                .hasMessageContaining("GEMINI_FREE_API_KEY");
     }
 
     @Test
@@ -137,5 +142,20 @@ class ProviderManagerServiceTest {
         ProviderManagerService m = manager(List.of(gemini), "gemini");
 
         assertThat(m.chat(new VideoJob("t"), "s", "u")).isEqualTo("hi");
+    }
+
+    @Test
+    void exhaustedConfiguredFreeQuotaThrowsPauseSignal() {
+        ProviderAdapter gemini = adapter("gemini", true, "ok");
+        FreeQuotaService quota = new FreeQuotaService(
+                2, 1, 2, 2, 2, 2, 100, -1, workDir.toString());
+        ProviderManagerService manager = new ProviderManagerService(
+                List.of(gemini), costControl, "gemini", quota);
+
+        assertThat(manager.chat(null, "prompt")).isEqualTo("ok");
+        assertThatThrownBy(() -> manager.chat(null, "prompt"))
+                .isInstanceOf(FreeQuotaExhaustedException.class)
+                .hasMessageContaining("All configured free AI providers are exhausted");
+        verify(gemini, times(1)).chat(any(), anyString());
     }
 }

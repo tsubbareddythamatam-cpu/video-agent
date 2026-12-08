@@ -253,6 +253,9 @@ function WorkflowsContent() {
   const [selectedJobId, setSelectedJobId] = useState(queryJobId);
   const [manualJobId, setManualJobId] = useState(queryJobId);
   const [topic, setTopic] = useState("");
+  const [durationSeconds, setDurationSeconds] = useState("10");
+  const [referenceVideo, setReferenceVideo] = useState("");
+  const [referenceImage, setReferenceImage] = useState("");
 
   useEffect(() => {
     if (queryJobId) {
@@ -267,7 +270,7 @@ function WorkflowsContent() {
   });
 
   const createMutation = useMutation({
-    mutationFn: () => createJob(topic.trim()),
+    mutationFn: () => createJob(topic.trim(), Number(durationSeconds)),
     onSuccess: async (result) => {
       setTopic("");
       setSelectedJobId(result.jobId);
@@ -310,6 +313,15 @@ function WorkflowsContent() {
                 onChange={(event) => setTopic(event.target.value)}
                 placeholder="Example: Shiva opens his eyes"
                 aria-label="New job topic"
+              />
+              <Input
+                type="number"
+                min={10}
+                max={7200}
+                value={durationSeconds}
+                onChange={(event) => setDurationSeconds(event.target.value)}
+                aria-label="Video duration in seconds"
+                className="sm:w-44"
               />
               <Button type="submit" disabled={!topic.trim() || createMutation.isPending}>
                 <Plus className="h-4 w-4" />

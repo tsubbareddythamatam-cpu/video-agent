@@ -18,16 +18,15 @@ import org.springframework.context.annotation.Configuration;
  * PROVIDER LAYER — builds one ProviderAdapter per provider, each gated on
  * its own config under video-agent.providers.* in application.yml:
  *
- *   gemini    Spring AI Google GenAI (the app's default ChatClient);
- *             active when GEMINI_API_KEY is set.
- *   openai    active when OPENAI_API_KEY is set.
- *   claude    active when ANTHROPIC_API_KEY is set.
- *   deepseek  OpenAI-compatible API; active when DEEPSEEK_API_KEY is set.
+ *   gemini    Spring AI Google GenAI, active only with GEMINI_FREE_API_KEY.
+ *   openai    active only with OPENAI_FREE_API_KEY.
+ *   claude    active only with ANTHROPIC_FREE_API_KEY.
+ *   deepseek  OpenAI-compatible API; active only with DEEPSEEK_FREE_API_KEY.
  *   ollama    local models; active when OLLAMA_BASE_URL is set
  *             (e.g. http://localhost:11434).
  *
  * An inactive adapter holds no ChatClient and reports available() == false,
- * so the app starts fine with only Gemini configured (the Phase 1 setup).
+ * so the app starts with any explicitly configured free-tier provider.
  * The non-Gemini chat models are built by hand here (model libraries only,
  * no extra starters) so their auto-configuration can never fight over the
  * default ChatClient that QcAgent uses for vision.
@@ -82,8 +81,6 @@ public class ProviderConfig {
         if (apiKey == null || apiKey.isBlank()) {
             return new ChatClientProviderAdapter("deepseek", null, model);
         }
-        // DeepSeek speaks the OpenAI protocol but serves /chat/completions
-        // directly under the base URL (no /v1 prefix).
         OpenAiApi api = OpenAiApi.builder()
                 .baseUrl(baseUrl)
                 .completionsPath("/chat/completions")

@@ -79,6 +79,7 @@ export default function ProvidersPage() {
   const providers = asArray<ProviderInfo>(overview, ["providers"]);
   const totalJobCost = jobs.reduce((sum, job) => sum + (job.estimatedCostInr ?? 0), 0);
   const totalJobCredits = jobs.reduce((sum, job) => sum + (job.flowCreditsUsed ?? 0), 0);
+  const freeQuota = overview.freeQuotaRemaining ?? {};
 
   return (
     <>
@@ -87,7 +88,7 @@ export default function ProvidersPage() {
         description="The dashboard overview is the source for today's recorded cost, Flow credits, provider information, and per-job totals."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <SummaryCard
           label="Today's cost"
           value={formatInr(todayCost)}
@@ -112,7 +113,33 @@ export default function ProvidersPage() {
           helper={`${totalJobCredits} Flow credits across the returned jobs`}
           icon={WalletCards}
         />
+        <SummaryCard
+          label="Quota-tracked providers"
+          value={String(Object.keys(freeQuota).length)}
+          helper="Provider-specific estimates; not live balances"
+          icon={Gauge}
+        />
       </div>
+
+      {Object.keys(freeQuota).length ? (
+        <>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {Object.entries(freeQuota).map(([provider, remaining]) => (
+              <Card key={provider}>
+                <CardContent className="pt-5">
+                  <p className="text-sm font-medium capitalize text-slate-500">{provider}</p>
+                  <p className="mt-1 text-2xl font-semibold text-slate-900">
+                    {remaining === 2147483647 ? "Unlimited" : remaining}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-slate-500">
+            Local estimated units reset on the app&apos;s rolling 24-hour window. Provider quotas are separate and do not combine; actual balances and reset schedules are provider-controlled.
+          </p>
+        </>
+      ) : null}
 
       {providers.length ? (
         <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

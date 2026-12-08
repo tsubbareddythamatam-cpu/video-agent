@@ -1,1 +1,9 @@
 /target/
+.idea/
+**/node_modules/
+**/.next/
+**/tsconfig.tsbuildinfo
+
+# Local runtime state and generated media; keep the editable quota policy.
+/work/*
+!/work/free-quota.properties

@@ -86,6 +86,18 @@ class PipelineControllerTest {
     }
 
     @Test
+    void runAcceptsAChosenDuration() throws Exception {
+        when(pipeline.startWithReferences(
+                "Long topic", null, null, 1800, null, null, null, null, null, null))
+                .thenReturn("job-long");
+
+        mvc.perform(post("/api/pipeline/run").contentType(JSON)
+                        .content("{\"topic\":\"Long topic\",\"durationSeconds\":\"1800\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jobId").value("job-long"));
+    }
+
+    @Test
     void getReturnsTheJob() throws Exception {
         when(pipeline.get("job-1")).thenReturn(job("job-1", VideoJob.Status.WAITING_APPROVAL));
 

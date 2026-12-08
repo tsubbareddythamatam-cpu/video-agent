@@ -42,8 +42,14 @@ export async function fetchJob(jobId: string): Promise<VideoJob> {
   return data;
 }
 
-export async function createJob(topic: string): Promise<{ jobId: string }> {
-  const { data } = await api.post<{ jobId: string }>("/api/pipeline/run", { topic });
+export async function createJob(topic: string, durationSeconds = 10,
+  referenceVideo = "", referenceImage = ""): Promise<{ jobId: string }> {
+  const { data } = await api.post<{ jobId: string }>("/api/pipeline/run", {
+    topic,
+    durationSeconds,
+    referenceVideo,
+    referenceImage
+  });
   return data;
 }
 

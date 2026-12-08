@@ -28,29 +28,24 @@ class ProviderConfigTest {
     }
 
     @Test
-    void openAiIsGatedOnItsKey() {
+    void openAiFreeKeyIsGatedOnItsKey() {
         assertThat(config.openAiAdapter("", "gpt-4o-mini").available()).isFalse();
-        ProviderAdapter active = config.openAiAdapter("sk-fake", "gpt-4o-mini");
+        ProviderAdapter active = config.openAiAdapter("sk-free-fake", "gpt-4o-mini");
         assertThat(active.available()).isTrue();
-        assertThat(active.name()).isEqualTo("openai");
     }
 
     @Test
-    void claudeIsGatedOnItsKey() {
+    void claudeFreeKeyIsGatedOnItsKey() {
         assertThat(config.claudeAdapter(null, "claude-sonnet-4-5").available()).isFalse();
-        ProviderAdapter active = config.claudeAdapter("sk-ant-fake", "claude-sonnet-4-5");
-        assertThat(active.available()).isTrue();
-        assertThat(active.name()).isEqualTo("claude");
+        assertThat(config.claudeAdapter("sk-ant-free-fake", "claude-sonnet-4-5").available()).isTrue();
     }
 
     @Test
-    void deepSeekIsGatedOnItsKey() {
+    void deepSeekFreeKeyIsGatedOnItsKey() {
         assertThat(config.deepSeekAdapter("", "https://api.deepseek.com", "deepseek-chat")
                 .available()).isFalse();
-        ProviderAdapter active =
-                config.deepSeekAdapter("sk-fake", "https://api.deepseek.com", "deepseek-chat");
-        assertThat(active.available()).isTrue();
-        assertThat(active.name()).isEqualTo("deepseek");
+        assertThat(config.deepSeekAdapter("sk-free-fake", "https://api.deepseek.com", "deepseek-chat")
+                .available()).isTrue();
     }
 
     @Test

@@ -3,22 +3,30 @@ package com.subba.videoagent.service;
 import com.subba.videoagent.agent.*;
 import com.subba.videoagent.event.EventPublisher;
 import com.subba.videoagent.model.VideoJob;
+import com.subba.videoagent.provider.FreeQuotaExhaustedException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.ArrayList;
 import java.util.stream.Stream;
 
 /**
@@ -60,12 +68,29 @@ public class PipelineService {
     private final LocalizationAgent localizationAgent;
     private final RepurposeAgent repurposeAgent;
     private final AnalyticsAgent analyticsAgent;
+    private final ReferenceVideoAnalysisAgent referenceVideoAnalysisAgent;
+    private final ReferenceImageAnalysisAgent referenceImageAnalysisAgent;
+    private final DialogExtractionAgent dialogExtractionAgent;
+    private final VFXAnalysisAgent vfxAnalysisAgent;
+    private final StyleProfileAgent styleProfileAgent;
+    private final StoryboardGenerationAgent storyboardGenerationAgent;
+    private final PromptGenerationAgent promptGenerationAgent;
+    private final EnhancedVideoGenerationAgent enhancedVideoGenerationAgent;
+    private final VoiceGenerationAgent voiceGenerationAgent;
+    private final MusicGenerationAgent musicGenerationAgent;
+    private final SubtitleGenerationAgent subtitleGenerationAgent;
+    private final VFXEnhancementAgent vfxEnhancementAgent;
+    private final FinalVideoComposerAgent finalVideoComposerAgent;
+    private final VideoValidationAgent videoValidationAgent;
     private final EventPublisher events;
 
     private final Path jobsDir;
     private final ObjectMapper json = new ObjectMapper();
     private final Map<String, VideoJob> jobs = new ConcurrentHashMap<>();
+    private final java.util.Set<String> resumingJobs = ConcurrentHashMap.newKeySet();
 
+    /** Backward-compatible constructor for existing integrations and tests. */
+    @Autowired
     public PipelineService(ScriptAgent scriptAgent, PromptAgent promptAgent, VideoAgent videoAgent,
                            QcAgent qcAgent, CopyrightCheckAgent copyrightCheckAgent,
                            MetadataAgent metadataAgent, ABTestAgent abTestAgent,
@@ -73,6 +98,42 @@ public class PipelineService {
                            PostingAgent postingAgent, NotificationAgent notificationAgent,
                            LocalizationAgent localizationAgent, RepurposeAgent repurposeAgent,
                            AnalyticsAgent analyticsAgent, EventPublisher events,
+                           @Value("${video-agent.work-dir}") String workDir) throws IOException {
+        this(scriptAgent, promptAgent, videoAgent, qcAgent, copyrightCheckAgent,
+                metadataAgent, abTestAgent, approvalAgent, costControlAgent,
+                postingAgent, notificationAgent, localizationAgent, repurposeAgent,
+                analyticsAgent,
+                new ReferenceVideoAnalysisAgent(), new ReferenceImageAnalysisAgent(),
+                new DialogExtractionAgent(), new VFXAnalysisAgent(), new StyleProfileAgent(),
+                new StoryboardGenerationAgent(), new PromptGenerationAgent(),
+                new EnhancedVideoGenerationAgent(), new VoiceGenerationAgent(),
+                new MusicGenerationAgent(), new SubtitleGenerationAgent(),
+                new VFXEnhancementAgent(), new FinalVideoComposerAgent(),
+                new VideoValidationAgent(), events, workDir);
+    }
+
+    public PipelineService(ScriptAgent scriptAgent, PromptAgent promptAgent, VideoAgent videoAgent,
+                           QcAgent qcAgent, CopyrightCheckAgent copyrightCheckAgent,
+                           MetadataAgent metadataAgent, ABTestAgent abTestAgent,
+                           ApprovalAgent approvalAgent, CostControlAgent costControlAgent,
+                           PostingAgent postingAgent, NotificationAgent notificationAgent,
+                           LocalizationAgent localizationAgent, RepurposeAgent repurposeAgent,
+                           AnalyticsAgent analyticsAgent,
+                           ReferenceVideoAnalysisAgent referenceVideoAnalysisAgent,
+                           ReferenceImageAnalysisAgent referenceImageAnalysisAgent,
+                           DialogExtractionAgent dialogExtractionAgent,
+                           VFXAnalysisAgent vfxAnalysisAgent,
+                           StyleProfileAgent styleProfileAgent,
+                           StoryboardGenerationAgent storyboardGenerationAgent,
+                           PromptGenerationAgent promptGenerationAgent,
+                           EnhancedVideoGenerationAgent enhancedVideoGenerationAgent,
+                           VoiceGenerationAgent voiceGenerationAgent,
+                           MusicGenerationAgent musicGenerationAgent,
+                           SubtitleGenerationAgent subtitleGenerationAgent,
+                           VFXEnhancementAgent vfxEnhancementAgent,
+                           FinalVideoComposerAgent finalVideoComposerAgent,
+                           VideoValidationAgent videoValidationAgent,
+                           EventPublisher events,
                            @Value("${video-agent.work-dir}") String workDir) throws IOException {
         this.scriptAgent = scriptAgent;
         this.promptAgent = promptAgent;
@@ -88,6 +149,20 @@ public class PipelineService {
         this.localizationAgent = localizationAgent;
         this.repurposeAgent = repurposeAgent;
         this.analyticsAgent = analyticsAgent;
+        this.referenceVideoAnalysisAgent = referenceVideoAnalysisAgent;
+        this.referenceImageAnalysisAgent = referenceImageAnalysisAgent;
+        this.dialogExtractionAgent = dialogExtractionAgent;
+        this.vfxAnalysisAgent = vfxAnalysisAgent;
+        this.styleProfileAgent = styleProfileAgent;
+        this.storyboardGenerationAgent = storyboardGenerationAgent;
+        this.promptGenerationAgent = promptGenerationAgent;
+        this.enhancedVideoGenerationAgent = enhancedVideoGenerationAgent;
+        this.voiceGenerationAgent = voiceGenerationAgent;
+        this.musicGenerationAgent = musicGenerationAgent;
+        this.subtitleGenerationAgent = subtitleGenerationAgent;
+        this.vfxEnhancementAgent = vfxEnhancementAgent;
+        this.finalVideoComposerAgent = finalVideoComposerAgent;
+        this.videoValidationAgent = videoValidationAgent;
         this.events = events;
         this.jobsDir = Path.of(workDir).resolve("jobs");
         Files.createDirectories(jobsDir);
@@ -127,9 +202,15 @@ public class PipelineService {
 
     /** Start a run with an optional fact-checked research brief for ScriptAgent. */
     public String start(String topic, String plannedAudio, String brief) {
+        return start(topic, plannedAudio, brief, 10);
+    }
+
+    /** Start with an explicit duration from 10 seconds to 7200 seconds (2 hours). */
+    public String start(String topic, String plannedAudio, String brief, int durationSeconds) {
         VideoJob job = new VideoJob(topic);
         String id = UUID.randomUUID().toString();
         job.setId(id);
+        job.setDurationSeconds(durationSeconds);
         if (plannedAudio != null && !plannedAudio.isBlank()) {
             job.setPlannedAudio(plannedAudio);
         }
@@ -143,11 +224,63 @@ public class PipelineService {
         return id;
     }
 
+    public String startWithReferences(String topic, String plannedAudio, String brief,
+                                      int durationSeconds, String referenceVideo,
+                                      String referenceImage, Integer watermarkX,
+                                      Integer watermarkY, Integer watermarkWidth,
+                                      Integer watermarkHeight) {
+        VideoJob job = new VideoJob(topic);
+        String id = UUID.randomUUID().toString();
+        job.setId(id);
+        job.setDurationSeconds(durationSeconds);
+        if (plannedAudio != null && !plannedAudio.isBlank()) job.setPlannedAudio(plannedAudio);
+        if (brief != null && !brief.isBlank()) job.setBrief(brief);
+        job.setReferenceVideo(referenceVideo);
+        job.setReferenceImage(referenceImage);
+        job.setWatermarkX(watermarkX);
+        job.setWatermarkY(watermarkY);
+        job.setWatermarkWidth(watermarkWidth);
+        job.setWatermarkHeight(watermarkHeight);
+        jobs.put(id, job);
+        persist(job);
+        events.jobEvent("JOB_CREATED", job, Map.of());
+        continuePipeline(job);
+        return id;
+    }
+
     /** Resume a paused job (e.g. after the Flow clip was added to work/inbox/). */
     public VideoJob resume(String id) {
         VideoJob job = requireJob(id);
-        continuePipeline(job);
+        if (!resumingJobs.add(id)) return job;
+        try {
+            if (job.getStatus() == VideoJob.Status.PAUSED_QUOTA) {
+                if (job.getResumeStatus() == null) {
+                    throw new IllegalStateException("Quota-paused job is missing its resume checkpoint.");
+                }
+                job.setStatus(job.getResumeStatus());
+                job.setResumeStatus(null);
+                job.setQuotaRetryAt(null);
+                job.setError(null);
+                persist(job);
+            }
+            continuePipeline(job);
+        } finally {
+            resumingJobs.remove(id);
+        }
         return job;
+    }
+
+    @Scheduled(fixedDelayString = "${video-agent.free-quota.resume-check-ms:60000}")
+    public void resumeJobsAfterQuotaRefresh() {
+        LocalDateTime now = LocalDateTime.now();
+        for (VideoJob job : jobs.values()) {
+            if (job.getStatus() != VideoJob.Status.PAUSED_QUOTA || job.getQuotaRetryAt() == null) continue;
+            try {
+                if (!LocalDateTime.parse(job.getQuotaRetryAt()).isAfter(now)) resume(job.getId());
+            } catch (RuntimeException e) {
+                log.warn("Could not automatically resume quota-paused job {}: {}", job.getId(), e.getMessage());
+            }
+        }
     }
 
     public VideoJob get(String id) { return jobs.get(id); }
@@ -190,6 +323,8 @@ public class PipelineService {
         if (stage == null || stage.isBlank()) {
             throw new IllegalArgumentException("Reject needs a stage: SCRIPT, PROMPT, VIDEO or METADATA.");
         }
+        job.getPostProductionCompleted().clear();
+        job.setAbVariantsComplete(false);
         job.setRejectionReason(reason);
         switch (stage.strip().toUpperCase()) {
             case "SCRIPT" -> {
@@ -315,17 +450,26 @@ public class PipelineService {
                 metadataAgent.run(job);
                 recordCost(job, "MetadataAgent", 0, 0);
                 log.info("Metadata ready: {}", job.getTitle());
-                // A/B variants are best-effort: a provider hiccup must not
-                // keep a good video away from the approval gate.
-                try {
-                    abTestAgent.generateVariants(job);
-                    recordCost(job, "ABTestAgent", 0, 0);
-                } catch (RuntimeException e) {
-                    log.warn("A/B variant generation failed for '{}': {}", job.getTopic(), e.getMessage());
-                }
                 stageDone(job, "METADATA");
             }
             if (job.getStatus() == VideoJob.Status.METADATA_READY) {
+                try {
+                    if (!job.isAbVariantsComplete()) {
+                        // Quota exhaustion pauses here so the variants can resume later.
+                        abTestAgent.generateVariants(job);
+                        recordCost(job, "ABTestAgent", 0, 0);
+                        metadataAgent.renderThumbnailVariants(job);
+                        job.setAbVariantsComplete(true);
+                        persist(job);
+                    }
+                } catch (FreeQuotaExhaustedException e) {
+                    throw e;
+                } catch (RuntimeException e) {
+                    log.warn("A/B variant generation failed for '{}': {}", job.getTopic(), e.getMessage());
+                    job.setAbVariantsComplete(true);
+                    persist(job);
+                }
+                runPostProductionStage(job);
                 approvalAgent.run(job);   // parks the job at WAITING_APPROVAL
                 persist(job);
                 events.jobEvent("WAITING_APPROVAL", job, Map.of(
@@ -333,6 +477,14 @@ public class PipelineService {
                 notificationAgent.notify(job, "WAITING_APPROVAL");
             }
             // Posting happens only via POST /api/pipeline/{id}/post after approve.
+        } catch (FreeQuotaExhaustedException e) {
+            job.setResumeStatus(job.getStatus());
+            job.setStatus(VideoJob.Status.PAUSED_QUOTA);
+            job.setError(e.getMessage());
+            job.setQuotaRetryAt(e.getRetryAt() == null ? null : e.getRetryAt().toString());
+            persist(job);
+            log.info("Pipeline paused for free quota on '{}'; retry at {}", job.getTopic(), job.getQuotaRetryAt());
+            notificationAgent.notify(job, "FREE_QUOTA_EXHAUSTED");
         } catch (CostControlAgent.BudgetExceededException e) {
             job.setStatus(VideoJob.Status.FAILED);
             job.setError(e.getMessage());
@@ -343,6 +495,73 @@ public class PipelineService {
             persist(job);
             log.warn("Pipeline paused/failed for '{}': {}", job.getTopic(), e.getMessage());
         }
+    }
+
+    private void runPostProductionStage(VideoJob job) {
+        ExecutorService pool = Executors.newFixedThreadPool(
+                Math.min(5, Runtime.getRuntime().availableProcessors()));
+        try {
+            List<Future<Agent>> analysis = new ArrayList<>();
+            for (Agent agent : List.of(referenceVideoAnalysisAgent,
+                    referenceImageAnalysisAgent, dialogExtractionAgent,
+                    vfxAnalysisAgent, styleProfileAgent)) {
+                if (!job.getPostProductionCompleted().contains(agent.name())) {
+                    analysis.add(pool.submit(() ->
+                            runPostProductionAgent(job, agent) ? agent : null));
+                }
+            }
+            FreeQuotaExhaustedException quotaFailure = null;
+            for (Future<Agent> future : analysis) {
+                try {
+                    Agent completed = future.get();
+                    if (completed != null) markPostProductionComplete(job, completed);
+                } catch (Exception e) {
+                    Throwable cause = e.getCause();
+                    if (cause instanceof FreeQuotaExhaustedException quotaError) {
+                        quotaFailure = quotaError;
+                        continue;
+                    }
+                    log.warn("Post-production analysis task failed: {}", e.getMessage());
+                }
+            }
+            if (quotaFailure != null) throw quotaFailure;
+            for (Agent agent : List.of(storyboardGenerationAgent, promptGenerationAgent,
+                    enhancedVideoGenerationAgent, voiceGenerationAgent,
+                    musicGenerationAgent, subtitleGenerationAgent,
+                    vfxEnhancementAgent, finalVideoComposerAgent,
+                    videoValidationAgent)) {
+                if (!job.getPostProductionCompleted().contains(agent.name())
+                        && runPostProductionAgent(job, agent)) {
+                    markPostProductionComplete(job, agent);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        persist(job);
+        stageDone(job, "POST_PRODUCTION");
+    }
+
+    private boolean runPostProductionAgent(VideoJob job, Agent agent) {
+        try {
+            agent.run(job);
+            recordCost(job, agent.name(), 0, 0);
+            log.info("{} completed for '{}'", agent.name(), job.getTopic());
+            return true;
+        } catch (RuntimeException e) {
+            if (e instanceof FreeQuotaExhaustedException quotaError) throw quotaError;
+            log.warn("{} failed for '{}': {}", agent.name(), job.getTopic(), e.getMessage());
+            job.getAgentOutputs().put(agent.name(), "FAILED: " + e.getMessage());
+        } catch (Exception e) {
+            log.warn("{} failed for '{}': {}", agent.name(), job.getTopic(), e.getMessage());
+            job.getAgentOutputs().put(agent.name(), "FAILED: " + e.getMessage());
+        }
+        return false;
+    }
+
+    private void markPostProductionComplete(VideoJob job, Agent agent) {
+        job.getPostProductionCompleted().add(agent.name());
+        persist(job);
     }
 
     /** Cost bookkeeping + the matching cost event, always together. */

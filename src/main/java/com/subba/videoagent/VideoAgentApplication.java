@@ -2,6 +2,7 @@ package com.subba.videoagent;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Video Agent Pipeline — AI Video Factory (Phases 1–3 complete)
@@ -18,6 +19,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * Call: POST http://localhost:8080/api/pipeline/run   { "topic": "Shiva opens his eyes" }
  */
 @SpringBootApplication
+@EnableScheduling
 public class VideoAgentApplication {
 
     public static void main(String[] args) {

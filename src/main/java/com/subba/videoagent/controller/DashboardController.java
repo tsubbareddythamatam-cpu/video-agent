@@ -4,9 +4,11 @@ import com.subba.videoagent.agent.CostControlAgent;
 import com.subba.videoagent.model.VideoJob;
 import com.subba.videoagent.service.AgentRegistry;
 import com.subba.videoagent.service.PipelineService;
+import com.subba.videoagent.provider.FreeQuotaService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,12 +27,21 @@ public class DashboardController {
     private final PipelineService pipeline;
     private final AgentRegistry registry;
     private final CostControlAgent costControl;
+    private final FreeQuotaService freeQuota;
 
     public DashboardController(PipelineService pipeline, AgentRegistry registry,
                                CostControlAgent costControl) {
+        this(pipeline, registry, costControl, null);
+    }
+
+    @Autowired
+    public DashboardController(PipelineService pipeline, AgentRegistry registry,
+                               CostControlAgent costControl,
+                               FreeQuotaService freeQuota) {
         this.pipeline = pipeline;
         this.registry = registry;
         this.costControl = costControl;
+        this.freeQuota = freeQuota;
     }
 
     @GetMapping("/overview")
@@ -46,6 +57,7 @@ public class DashboardController {
         out.put("todayFlowCredits", costControl.getTodayFlowCredits());
         out.put("dailyBudgetInr", costControl.getDailyBudgetInr());
         out.put("providerUseCounts", costControl.getProviderUseCounts());
+        if (freeQuota != null) out.put("freeQuotaRemaining", freeQuota.remainingAll());
         out.put("registeredAgents", registry.count());
         return out;
     }

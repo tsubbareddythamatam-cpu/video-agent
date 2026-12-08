@@ -53,6 +53,8 @@ public class NotificationAgent implements Agent {
                 + " | job=" + job.getId()
                 + " | topic=" + job.getTopic()
                 + " | status=" + job.getStatus()
+                + (job.getError() != null ? " | error=" + job.getError() : "")
+                + (job.getQuotaRetryAt() != null ? " | retryAt=" + job.getQuotaRetryAt() : "")
                 + (job.getTitle() != null ? " | title=" + job.getTitle() : "")
                 + (job.getYoutubeUrl() != null ? " | youtube=" + job.getYoutubeUrl() : "")
                 + (job.getInstagramUrl() != null ? " | instagram=" + job.getInstagramUrl() : "");
@@ -74,6 +76,8 @@ public class NotificationAgent implements Agent {
             body.put("jobId", job.getId());
             body.put("topic", job.getTopic());
             body.put("status", job.getStatus().name());
+            body.put("error", job.getError());
+            body.put("quotaRetryAt", job.getQuotaRetryAt());
             body.put("title", job.getTitle());
             body.put("youtubeUrl", job.getYoutubeUrl());
             body.put("instagramUrl", job.getInstagramUrl());

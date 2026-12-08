@@ -3,12 +3,14 @@ package com.subba.videoagent.service;
 import com.subba.videoagent.agent.*;
 import com.subba.videoagent.event.EventPublisher;
 import com.subba.videoagent.model.VideoJob;
+import com.subba.videoagent.provider.FreeQuotaExhaustedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -130,6 +132,39 @@ class PipelineServiceTest {
     void startWritesACheckpointFile() {
         String id = service.start("Shiva topic");
         assertThat(workDir.resolve("jobs").resolve(id + ".json")).exists();
+    }
+
+    @Test
+    void quotaExhaustionPersistsPauseAndManualResumeContinuesFromScriptStage() throws Exception {
+        doThrow(new FreeQuotaExhaustedException(
+                "all free providers exhausted", LocalDateTime.now().plusHours(24)))
+                .doAnswer(invocation -> {
+                    VideoJob job = invocation.getArgument(0);
+                    job.setScript("script");
+                    job.setStatus(VideoJob.Status.SCRIPTED);
+                    return null;
+                })
+                .when(script).run(any());
+
+        String id = service.start("Quota topic");
+        VideoJob paused = service.get(id);
+        assertThat(paused.getStatus()).isEqualTo(VideoJob.Status.PAUSED_QUOTA);
+        assertThat(paused.getResumeStatus()).isEqualTo(VideoJob.Status.NEW);
+        assertThat(paused.getQuotaRetryAt()).isNotBlank();
+        assertThat(paused.getError()).contains("FREE_QUOTA_EXHAUSTED");
+        verify(notification).notify(paused, "FREE_QUOTA_EXHAUSTED");
+
+        PipelineService reloaded = newPipeline();
+        reloaded.loadCheckpoints();
+        VideoJob restored = reloaded.get(id);
+        assertThat(restored.getStatus()).isEqualTo(VideoJob.Status.PAUSED_QUOTA);
+        assertThat(restored.getResumeStatus()).isEqualTo(VideoJob.Status.NEW);
+
+        VideoJob resumed = reloaded.resume(id);
+        assertThat(resumed.getStatus()).isEqualTo(VideoJob.Status.WAITING_APPROVAL);
+        assertThat(resumed.getError()).isNull();
+        assertThat(resumed.getResumeStatus()).isNull();
+        verify(script, times(2)).run(any());
     }
 
     @Test

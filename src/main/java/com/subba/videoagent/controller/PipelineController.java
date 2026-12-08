@@ -39,8 +39,46 @@ public class PipelineController {
 
     @PostMapping("/run")
     public Map<String, String> run(@RequestBody Map<String, String> body) {
-        String id = pipeline.start(body.get("topic"), body.get("audio"), body.get("brief"));
+        int durationSeconds = 10;
+        String duration = body.get("durationSeconds");
+        if (duration != null && !duration.isBlank()) {
+            try {
+                durationSeconds = Integer.parseInt(duration);
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("durationSeconds must be a whole number.");
+            }
+            String id = pipeline.startWithReferences(
+                    body.get("topic"), body.get("audio"), body.get("brief"), durationSeconds,
+                    body.get("referenceVideo"), body.get("referenceImage"),
+                    parseOptionalInt(body.get("watermarkX")),
+                    parseOptionalInt(body.get("watermarkY")),
+                    parseOptionalInt(body.get("watermarkWidth")),
+                    parseOptionalInt(body.get("watermarkHeight")));
+            return Map.of("jobId", id);
+        }
+        String id;
+        if (body.get("referenceVideo") != null || body.get("referenceImage") != null
+                || body.get("watermarkX") != null) {
+            id = pipeline.startWithReferences(
+                    body.get("topic"), body.get("audio"), body.get("brief"), durationSeconds,
+                    body.get("referenceVideo"), body.get("referenceImage"),
+                    parseOptionalInt(body.get("watermarkX")),
+                    parseOptionalInt(body.get("watermarkY")),
+                    parseOptionalInt(body.get("watermarkWidth")),
+                    parseOptionalInt(body.get("watermarkHeight")));
+        } else {
+            id = pipeline.start(body.get("topic"), body.get("audio"), body.get("brief"));
+        }
         return Map.of("jobId", id);
+    }
+
+    private Integer parseOptionalInt(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Watermark coordinates must be whole numbers.");
+        }
     }
 
     @GetMapping("/{id}")

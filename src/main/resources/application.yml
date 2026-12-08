@@ -4,11 +4,11 @@ spring:
   ai:
     google:
       genai:
-        # Get a FREE key: https://aistudio.google.com/apikey  -> set env var GEMINI_API_KEY
-        api-key: ${GEMINI_API_KEY:}
+        # Set only a key with confirmed free-tier access; paid-key variables are deliberately ignored.
+        api-key: ${GEMINI_FREE_API_KEY:}
         chat:
           options:
-            model: gemini-2.5-flash
+            model: gemini-2.5-flash-lite
             temperature: 0.7
   # Kafka (Phase 2) — only used when video-agent.kafka.enabled=true
   kafka:
@@ -21,9 +21,21 @@ server:
   port: 8080
 
 video-agent:
+  free-quota:
+    resume-check-ms: ${FREE_QUOTA_RESUME_CHECK_MS:60000}
+    muse: ${MUSE_FREE_TOKENS_PER_DAY:50}
+    gemini: ${GEMINI_FREE_TOKENS_PER_DAY:30}
+    openai: ${OPENAI_FREE_TOKENS_PER_DAY:50}
+    claude: ${ANTHROPIC_FREE_TOKENS_PER_DAY:50}
+    deepseek: ${DEEPSEEK_FREE_TOKENS_PER_DAY:50}
+    huggingface: ${HUGGINGFACE_FREE_TOKENS_PER_DAY:100}
+    pollinations: ${POLLINATIONS_FREE_TOKENS_PER_DAY:1000}
+    ollama: -1
+  cors:
+    allowed-origins: ${VIDEO_AGENT_CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   # Folder where generated clips are dropped / read from
   work-dir: ${VIDEO_AGENT_WORKDIR:./work}
-  # Daily spend cap in INR. 0 = FREE-ONLY mode: Gemini free tier + Flow credits
+  # Daily spend cap in INR. 0 = FREE-ONLY mode: configured free-tier services + Flow credits
   # only, and any step that would cost money stops the pipeline (CostControlAgent).
   # Every run is logged to work/cost-log.csv.
   daily-budget-inr: ${VIDEO_AGENT_DAILY_BUDGET_INR:0}
@@ -42,24 +54,32 @@ video-agent:
   # app runs with no broker. true = publish to video-factory.jobs / .costs.
   kafka:
     enabled: ${VIDEO_AGENT_KAFKA_ENABLED:false}
-  # Phase 2 — provider failover chain (ScriptAgent + research/growth agents).
-  # A provider is ACTIVE only when its key / base URL is set; inactive ones
-  # are skipped. Gemini uses GEMINI_API_KEY (spring.ai.google.genai above).
+  # Provider failover chain (ScriptAgent + research/growth agents).
+  # Only explicitly free-tier credential variables or local Ollama are read.
   providers:
-    order: ${VIDEO_AGENT_PROVIDER_ORDER:gemini,openai,claude,deepseek,ollama}
+    free-only: ${VIDEO_AGENT_FREE_ONLY:true}
+    order: ${VIDEO_AGENT_PROVIDER_ORDER:gemini,ollama,openai,claude,deepseek}
     openai:
-      api-key: ${OPENAI_API_KEY:}
+      api-key: ${OPENAI_FREE_API_KEY:}
       model: ${OPENAI_MODEL:gpt-4o-mini}
     claude:
-      api-key: ${ANTHROPIC_API_KEY:}
+      api-key: ${ANTHROPIC_FREE_API_KEY:}
       model: ${CLAUDE_MODEL:claude-sonnet-4-5}
     deepseek:
-      api-key: ${DEEPSEEK_API_KEY:}
+      api-key: ${DEEPSEEK_FREE_API_KEY:}
       base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
       model: ${DEEPSEEK_MODEL:deepseek-chat}
     ollama:
       base-url: ${OLLAMA_BASE_URL:}
       model: ${OLLAMA_MODEL:llama3.1}
+    huggingface:
+      free-token: ${HUGGINGFACE_FREE_TOKEN:}
+      model: ${HUGGINGFACE_FREE_MODEL:stabilityai/stable-diffusion-xl-base-1.0}
+    muse:
+      free-url: ${MUSE_FREE_API_URL:}
+      free-token: ${MUSE_FREE_API_TOKEN:}
+    comfyui:
+      base-url: ${COMFYUI_BASE_URL:}
   # Phase 3 — notifications. Every notification is appended to
   # work/notifications.log; if a webhook URL is set it is also POSTed there
   # as JSON (Telegram/WhatsApp bridge, ntfy, ...). Empty = log only.

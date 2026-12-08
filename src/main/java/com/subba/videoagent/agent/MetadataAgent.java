@@ -7,6 +7,10 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.util.List;
 
 /**
  * AGENT 6 — METADATA
@@ -48,13 +52,98 @@ public class MetadataAgent implements Agent {
             else if (line.startsWith("TAGS:")) job.setTags(line.substring(5).trim());
         }
 
-        // Thumbnail = frame at 8s (usually the reveal). Adjust per video if needed.
+        // Thumbnail = frame near the reveal for the requested duration.
         Path thumb = Files.createTempFile("thumb-", ".jpg");
+        int seekSeconds = Math.max(1, (int)(job.getDurationSeconds() * 0.8));
         Process p = new ProcessBuilder("ffmpeg", "-y", "-v", "error",
-                "-ss", "8", "-i", job.getVideoFile().toString(),
+                "-ss", String.valueOf(seekSeconds), "-i", job.getVideoFile().toString(),
                 "-frames:v", "1", "-q:v", "2", thumb.toString()).start();
-        if (p.waitFor() == 0) job.setThumbnailFile(thumb);
+        if (p.waitFor() == 0) {
+            String text = job.getThumbnailTextVariants().isEmpty()
+                    ? job.getTitle()
+                    : job.getThumbnailTextVariants().get(0);
+            Path composed = composeThumbnail(thumb, text);
+            job.setThumbnailFile(composed);
+        }
 
         job.setStatus(VideoJob.Status.METADATA_READY);
+    }
+
+    /** Draws a high-contrast thumbnail title with a text shadow and no external assets. */
+    public void renderThumbnailVariants(VideoJob job) throws IOException {
+        Path source = job.getThumbnailFile();
+        if (source == null || !Files.exists(source)) return;
+        List<String> variants = job.getThumbnailTextVariants();
+        if (variants.isEmpty()) return;
+        for (int i = 0; i < variants.size(); i++) {
+            Path rendered = composeThumbnail(source, variants.get(i), i + 1);
+            job.getAgentOutputs().put("ThumbnailTextVariant-" + (i + 1), rendered.toString());
+        }
+    }
+
+    private Path composeThumbnail(Path source, String text) throws IOException {
+        return composeThumbnail(source, text, 0);
+    }
+
+    private Path composeThumbnail(Path source, String text, int variant) throws IOException {
+        BufferedImage image = ImageIO.read(source.toFile());
+        if (image == null) throw new IOException("Could not read thumbnail frame " + source);
+        if (variant > 0 && image.getWidth() > 1080) {
+            BufferedImage scaled = new BufferedImage(1080, 1920, BufferedImage.TYPE_INT_RGB);
+            Graphics2D scale = scaled.createGraphics();
+            scale.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            scale.drawImage(image, 0, 0, 1080, 1920, null);
+            scale.dispose();
+            image = scaled;
+        }
+
+        BufferedImage output = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = output.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.drawImage(image, 0, 0, null);
+
+        g.setFont(new Font("Arial", Font.BOLD, Math.max(54, image.getWidth() / 12)));
+        g.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 150),
+                0, image.getHeight(), new Color(0, 0, 0, 210)));
+        int panelHeight = Math.min(image.getHeight() / 3, 420);
+        g.fillRect(0, image.getHeight() - panelHeight, image.getWidth(), panelHeight);
+
+        FontMetrics fm = g.getFontMetrics();
+        List<String> lines = wrapText(text == null || text.isBlank() ? "VIDEO" : text, fm,
+                image.getWidth() - 120);
+        int lineHeight = fm.getHeight();
+        int y = image.getHeight() - 55 - (lines.size() * lineHeight);
+        for (String line : lines) {
+            int x = (image.getWidth() - fm.stringWidth(line)) / 2;
+            g.setColor(new Color(0, 0, 0, 220));
+            g.drawString(line, x + 5, y + 5);
+            g.setColor(Color.WHITE);
+            g.drawString(line, x, y);
+            y += lineHeight;
+        }
+        g.dispose();
+
+        String suffix = variant > 0 ? "-variant-" + variant : "-text";
+        Path target = source.resolveSibling(source.getFileName().toString().replace(".jpg", suffix + ".jpg"));
+        ImageIO.write(output, "jpg", target.toFile());
+        return target;
+    }
+
+    private List<String> wrapText(String text, FontMetrics fm, int maxWidth) {
+        java.util.ArrayList<String> lines = new java.util.ArrayList<>();
+        String[] words = text.strip().split("\\s+");
+        StringBuilder line = new StringBuilder();
+        for (String word : words) {
+            String candidate = line.length() == 0 ? word : line + " " + word;
+            if (fm.stringWidth(candidate) > maxWidth && line.length() > 0) {
+                lines.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line = new StringBuilder(candidate);
+            }
+        }
+        if (line.length() > 0) lines.add(line.toString());
+        return lines;
     }
 }

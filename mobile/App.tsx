@@ -190,6 +190,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [topic, setTopic] = useState("");
+  const [durationSeconds, setDurationSeconds] = useState("10");
   const [jobIdDraft, setJobIdDraft] = useState("");
   const [job, setJob] = useState<JsonRecord | null>(null);
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
@@ -286,7 +287,7 @@ export default function App() {
     try {
       const response = await axios.post(
         endpoint(normalizedUrl, "/api/pipeline/run"),
-        { topic: topic.trim() },
+        { topic: topic.trim(), durationSeconds: Number(durationSeconds) },
         { timeout: 120_000 }
       );
       const createdId = valueText(record(response.data).jobId);
@@ -576,6 +577,12 @@ export default function App() {
               placeholder="What should this video be about?"
               value={topic}
               multiline
+            />
+            <Field
+              label="Duration (seconds, 10–7200)"
+              onChangeText={setDurationSeconds}
+              placeholder="10"
+              value={durationSeconds}
             />
             <ActionButton
               label={busy === "create" ? "Starting…" : "Create workflow"}

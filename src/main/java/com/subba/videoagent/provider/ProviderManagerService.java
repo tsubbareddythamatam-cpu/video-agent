@@ -12,12 +12,13 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * PROVIDER LAYER — the failover chain every text agent talks through.
  *
  * Providers are tried in the configured order
- * (video-agent.providers.order, default gemini,openai,claude,deepseek,ollama).
+ * (video-agent.providers.order, default gemini,ollama,openai,claude,deepseek).
  * Unconfigured providers are skipped; on any exception the next provider is
  * tried. The provider that finally serves the call is recorded with
  * CostControlAgent (provider-usage.csv + in-memory counts) and remembered
@@ -34,11 +35,21 @@ public class ProviderManagerService {
     private final List<ProviderAdapter> chain;   // configured order, available or not
     private final CostControlAgent costControl;
     private volatile String lastProviderUsed;
+    private final FreeQuotaService quota;
 
     public ProviderManagerService(List<ProviderAdapter> adapters,
                                   CostControlAgent costControl,
-                                  @Value("${video-agent.providers.order:gemini,openai,claude,deepseek,ollama}") String order) {
+                                  String order) {
+        this(adapters, costControl, order, null);
+    }
+
+    @Autowired
+    public ProviderManagerService(List<ProviderAdapter> adapters,
+                                  CostControlAgent costControl,
+                                  @Value("${video-agent.providers.order:gemini,ollama,openai,claude,deepseek}") String order,
+                                  FreeQuotaService quota) {
         this.costControl = costControl;
+        this.quota = quota;
         Map<String, ProviderAdapter> byName = new LinkedHashMap<>();
         for (ProviderAdapter a : adapters) byName.put(a.name(), a);
         List<ProviderAdapter> ordered = new ArrayList<>();
@@ -59,22 +70,57 @@ public class ProviderManagerService {
     /** Chat with failover. system may be null. */
     public String chat(String system, String user) {
         List<String> failures = new ArrayList<>();
+        List<String> quotaBlockedProviders = new ArrayList<>();
+        int configuredProviders = 0;
         for (ProviderAdapter adapter : chain) {
             if (!adapter.available()) continue;
+            configuredProviders++;
+            int estimatedUnits = Math.max(1,
+                    (user == null ? 0 : user.length()) / 4
+                            + (system == null ? 0 : system.length()) / 8);
+            if (quota != null && !quota.tryConsume(adapter.name(), estimatedUnits)) {
+                log.warn("Free quota exhausted for provider '{}'; trying next provider", adapter.name());
+                quotaBlockedProviders.add(adapter.name());
+                continue;
+            }
             try {
                 String out = adapter.chat(system, user);
+                if (quota != null && out != null && !out.isBlank()) {
+                    int estimatedOutputUnits = Math.max(1, out.length() / 4);
+                    if (!quota.tryConsume(adapter.name(), estimatedOutputUnits)) {
+                        quota.markExhausted(adapter.name());
+                    }
+                }
                 lastProviderUsed = adapter.name();
                 costControl.noteProviderUse(adapter.name());
                 log.info("Provider '{}' served a chat call", adapter.name());
                 return out;
             } catch (RuntimeException e) {
                 failures.add(adapter.name() + ": " + e.getMessage());
+                if (quota != null && isQuotaLimitError(e)) {
+                    quota.markExhausted(adapter.name());
+                    quotaBlockedProviders.add(adapter.name());
+                }
                 log.warn("Provider '{}' failed, failing over. Cause: {}", adapter.name(), e.getMessage());
             }
         }
+        if (configuredProviders > 0 && quotaBlockedProviders.size() == configuredProviders) {
+            throw new FreeQuotaExhaustedException(
+                    "All configured free AI providers are exhausted. The job is checkpointed and will resume "
+                            + "when quota refreshes. Providers: " + quotaBlockedProviders,
+                    quota == null ? null : quota.nextReset(quotaBlockedProviders));
+        }
         throw new IllegalStateException("No AI provider could serve this call. "
-                + "Configure at least one provider (GEMINI_API_KEY, OPENAI_API_KEY, "
-                + "ANTHROPIC_API_KEY, DEEPSEEK_API_KEY or OLLAMA_BASE_URL). Failures: " + failures);
+                + "Configure an explicitly free-tier key (GEMINI_FREE_API_KEY, OPENAI_FREE_API_KEY, "
+                + "ANTHROPIC_FREE_API_KEY, DEEPSEEK_FREE_API_KEY) or local OLLAMA_BASE_URL. "
+                + "Paid-key environment variables are not read. Failures: " + failures);
+    }
+
+    private boolean isQuotaLimitError(RuntimeException error) {
+        String message = error.getMessage() == null ? "" : error.getMessage().toLowerCase();
+        return message.contains("quota") || message.contains("rate limit")
+                || message.contains("resource_exhausted") || message.contains("insufficient_quota")
+                || message.contains("ratelimit") || message.contains("429");
     }
 
     /** Chat for a specific job (same failover; kept for call-site clarity). */

@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** State that flows through every agent in the pipeline. */
 public class VideoJob {
@@ -17,12 +19,19 @@ public class VideoJob {
         QC_PASSED, QC_FAILED,
         COPYRIGHT_PASSED, COPYRIGHT_BLOCKED,
         METADATA_READY, WAITING_APPROVAL, APPROVED, REJECTED,
-        POSTED, FAILED
+        POSTED, FAILED, PAUSED_QUOTA
     }
 
     private String id;              // pipeline job id (set by PipelineService)
     private final String topic;
     private Status status = Status.NEW;
+    private int durationSeconds = 10;
+    private String referenceVideo;
+    private String referenceImage;
+    private Integer watermarkX;
+    private Integer watermarkY;
+    private Integer watermarkWidth;
+    private Integer watermarkHeight;
 
     private String brief;         // ResearchService output (fact-checked brief), optional ScriptAgent input
     private String script;        // ScriptAgent output (dialogue + scene beats)
@@ -47,7 +56,12 @@ public class VideoJob {
     private int flowCreditsUsed;
     private String youtubeUrl;    // PostingAgent output
     private String instagramUrl;
+    private Map<String, String> agentOutputs = new ConcurrentHashMap<>();
     private String error;
+    private Status resumeStatus;
+    private String quotaRetryAt;
+    private Set<String> postProductionCompleted = ConcurrentHashMap.newKeySet();
+    private boolean abVariantsComplete;
 
     @JsonCreator
     public VideoJob(@JsonProperty("topic") String topic) { this.topic = topic; }
@@ -58,6 +72,27 @@ public class VideoJob {
     public String getTopic() { return topic; }
     public Status getStatus() { return status; }
     public void setStatus(Status status) { this.status = status; }
+
+    public int getDurationSeconds() { return durationSeconds; }
+    public void setDurationSeconds(int durationSeconds) {
+        if (durationSeconds < 10 || durationSeconds > 7200) {
+            throw new IllegalArgumentException("Duration must be between 10 seconds and 7200 seconds.");
+        }
+        this.durationSeconds = durationSeconds;
+    }
+
+    public String getReferenceVideo() { return referenceVideo; }
+    public void setReferenceVideo(String referenceVideo) { this.referenceVideo = referenceVideo; }
+    public String getReferenceImage() { return referenceImage; }
+    public void setReferenceImage(String referenceImage) { this.referenceImage = referenceImage; }
+    public Integer getWatermarkX() { return watermarkX; }
+    public void setWatermarkX(Integer watermarkX) { this.watermarkX = watermarkX; }
+    public Integer getWatermarkY() { return watermarkY; }
+    public void setWatermarkY(Integer watermarkY) { this.watermarkY = watermarkY; }
+    public Integer getWatermarkWidth() { return watermarkWidth; }
+    public void setWatermarkWidth(Integer watermarkWidth) { this.watermarkWidth = watermarkWidth; }
+    public Integer getWatermarkHeight() { return watermarkHeight; }
+    public void setWatermarkHeight(Integer watermarkHeight) { this.watermarkHeight = watermarkHeight; }
 
     public String getBrief() { return brief; }
     public void setBrief(String brief) { this.brief = brief; }
@@ -128,6 +163,30 @@ public class VideoJob {
     public String getInstagramUrl() { return instagramUrl; }
     public void setInstagramUrl(String instagramUrl) { this.instagramUrl = instagramUrl; }
 
+    public Map<String, String> getAgentOutputs() { return agentOutputs; }
+    public void setAgentOutputs(Map<String, String> agentOutputs) {
+        this.agentOutputs = agentOutputs == null ? new ConcurrentHashMap<>() : new ConcurrentHashMap<>(agentOutputs);
+    }
+
     public String getError() { return error; }
     public void setError(String error) { this.error = error; }
+
+    public Status getResumeStatus() { return resumeStatus; }
+    public void setResumeStatus(Status resumeStatus) { this.resumeStatus = resumeStatus; }
+
+    public String getQuotaRetryAt() { return quotaRetryAt; }
+    public void setQuotaRetryAt(String quotaRetryAt) { this.quotaRetryAt = quotaRetryAt; }
+
+    public Set<String> getPostProductionCompleted() { return postProductionCompleted; }
+    public void setPostProductionCompleted(Set<String> postProductionCompleted) {
+        this.postProductionCompleted = postProductionCompleted == null
+                ? ConcurrentHashMap.newKeySet()
+                : ConcurrentHashMap.newKeySet(postProductionCompleted.size());
+        if (postProductionCompleted != null) this.postProductionCompleted.addAll(postProductionCompleted);
+    }
+
+    public boolean isAbVariantsComplete() { return abVariantsComplete; }
+    public void setAbVariantsComplete(boolean abVariantsComplete) {
+        this.abVariantsComplete = abVariantsComplete;
+    }
 }

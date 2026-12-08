@@ -1,3 +1,4 @@
+
 package com.subba.videoagent.agent;
 
 import com.subba.videoagent.model.VideoJob;
@@ -7,6 +8,9 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import com.subba.videoagent.provider.FreeMediaProviderService;
+import com.subba.videoagent.provider.FreeQuotaExhaustedException;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * AGENT 3 — VIDEO
@@ -26,9 +30,17 @@ import java.nio.file.Path;
 public class VideoAgent implements Agent {
 
     private final Path workDir;
+    private final FreeMediaProviderService freeMedia;
 
     public VideoAgent(@Value("${video-agent.work-dir}") String workDir) throws IOException {
+        this(workDir, null);
+    }
+
+    @Autowired
+    public VideoAgent(@Value("${video-agent.work-dir}") String workDir,
+                      FreeMediaProviderService freeMedia) throws IOException {
         this.workDir = Path.of(workDir);
+        this.freeMedia = freeMedia;
         Files.createDirectories(this.workDir.resolve("prompts"));
         Files.createDirectories(this.workDir.resolve("inbox"));
     }
@@ -50,11 +62,26 @@ public class VideoAgent implements Agent {
         if (Files.exists(clip)) {
             job.setVideoFile(clip);
             job.setStatus(VideoJob.Status.VIDEO_READY);
-        } else {
-            throw new IllegalStateException(
-                    "Prompt saved to " + promptFile + ". Generate the clip in Google Flow / YouTube Create, "
-                  + "save it as work/inbox/" + base + ".mp4, then call POST /api/pipeline/{resume} to continue.");
+            return;
         }
+        if (freeMedia != null) {
+            try {
+                Path generated = workDir.resolve("inbox").resolve(base + "-free.mp4");
+                freeMedia.generateImageAndVideo(job.getVideoPrompt(), generated);
+                job.setVideoFile(generated);
+                job.setStatus(VideoJob.Status.VIDEO_READY);
+                return;
+            } catch (Exception e) {
+                if (e instanceof FreeQuotaExhaustedException quotaError) throw quotaError;
+                throw new IllegalStateException("Free providers unavailable. Prompt saved to "
+                        + promptFile + ": " + e.getMessage());
+            }
+        }
+        throw new IllegalStateException(
+                "Prompt saved to " + promptFile + ". Add the clip as work/inbox/" + base + ".mp4 "
+                + "or configure OLLAMA, HUGGINGFACE_FREE_TOKEN, "
+                + "MUSE_FREE_API_URL, COMFYUI_BASE_URL or add the clip to work/inbox/, "
+                + "then POST /api/pipeline/{resume}.");
     }
 
     // TODO Mode B: POST the prompt to the Veo API (generativelanguage.googleapis.com)

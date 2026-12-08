@@ -41,6 +41,7 @@ export interface DashboardOverview {
   todayFlowCredits?: number;
   flowCredits?: number;
   dailyBudgetInr?: number;
+  freeQuotaRemaining?: Record<string, number>;
   recentJobs?: VideoJob[];
   jobs?: VideoJob[];
   latestJobs?: VideoJob[];
